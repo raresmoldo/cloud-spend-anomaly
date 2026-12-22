@@ -1,32 +1,34 @@
-# Cloud & Compute Spend Anomaly Detector
+# cloud-spend-anomaly
 
-Un proiect de portofoliu pentru inginerie a datelor orientat spre detectarea anomaliilor de cost și performanță în pipeline-uri de date.
+Telemetrie sintetică de costuri cloud plus scheletul pentru un lakehouse **Delta Lake**
+care va detecta anomalii de cost și de sănătate a tabelelor.
 
-> **Status curent:** Etapa 1 (scheletul repository-ului, contractele de date și generatorul sintetic de telemetrie).
+Numele proiectului este `cloud-spend-anomaly`; arhitectura de stocare/tabele este un
+open lakehouse (Delta Lake, cu fișiere Parquet, un transaction log și Spark SQL).
 
-## Ce include această etapă
-- **Structură de proiect modulară:** directoare dedicate pentru infrastructură (`infra/`), generator (`src/generator/`), job-uri PySpark (`src/jobs/`), query-uri SQL (`src/sql/`), teste (`tests/`), documentație (`docs/`) și CI (`.github/workflows/`).
-- **Scheme explicite de date:**
-  - `job_runs` — metadate de execuție (`run_id`, `pipeline_name`, `environment`, `started_at`, `ended_at`, `duration_sec`, `compute_units`, `unit_rate_usd`, `rows_read`, `rows_written`, `shuffle_read_mb`, `status`, `ingested_at`).
-  - `table_health` — snapshot-uri zilnice de stocare (`snapshot_date`, `table_name`, `partition_key`, `file_count`, `total_size_mb`, `avg_file_size_mb`).
-  - `quarantine_records` — structură pentru înregistrări invalide (`raw_payload`, `rejection_reason`, `rejected_at`).
-- **Generator sintetic determinist (`src/generator/generate_telemetry.py`):** produce 60 de zile de execuții normale plus anomalii injectate controlat:
-  - *small-file bloat* (`avg_file_size_mb < 8`, număr mare de fișiere),
-  - *data skew / shuffle spike* (`shuffle_read_mb` de 15–25x peste baseline),
-  - *retry storms* și durate anormal de mari la același volum de `rows_written`,
-  - rânduri corupte (durată negativă, `run_id` lipsă, status invalid).
-- **Teste automate (`tests/test_generator.py`):** verifică datele generate local în `data/raw/`.
+## Ce este implementat în acest milestone
 
-## Structura repository-ului
-- `infra/` — stub-uri Terraform pentru resursele viitoare din Azure
-- `src/generator/` — generatorul de telemetrie sintetică cu seed fix
-- `src/jobs/` — rezervat pentru pipeline-urile PySpark (etapele următoare)
-- `src/sql/` — rezervat pentru modelele SQL (etapele următoare)
-- `tests/` — teste `pytest`
-- `docs/` — documentație și note tehnice
-- `.github/workflows/` — pregătit pentru CI
+- **Generator sintetic determinist** (`src/generator/`) care produce 60 de zile
+  de rulări baseline de pipeline și snapshot-uri de sănătate a tabelelor, cu anomalii injectate cu seed.
+- **Scheme explicite** (`src/common/schemas.py`) pentru `job_runs`, `table_health`
+  și `quarantine_records`.
+- **Funcții pure de validare/carantinare** (`src/common/validation.py`) partajate de
+  teste și de job-urile viitoare.
+- **Teste** (`tests/test_generator.py`), configurație Ruff, Makefile, GitHub
+  Actions CI și documentație.
+- **Stub-uri** pentru job-uri PySpark (`src/jobs/`), DDL/verificări SQL (`src/sql/`) și
+  Terraform (`infra/terraform/`). Acestea nu sunt încă funcționale în mod intenționat.
 
-## Pași următori
-- Implementarea ingestiei **Bronze → Silver** în PySpark cu deduplicare și carantinare (`quarantine`).
-- Compaction / maintenance și benchmark înainte vs. după.
-- Modele SQL (**Gold**) pentru detectarea anomaliilor de cost și a tabelelor candidate pentru compactare.
+## Quickstart
+
+Necesită Python 3.11+ (CI rulează 3.11 și 3.12). Generatorul și testele sale folosesc
+doar biblioteca standard, pytest și Ruff.
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e ".[dev]"
+
+make generate   # scrie în data/raw/ (60 de zile, seed 42, data de final 2026-11-30)
+make test
+make lint
